@@ -33,7 +33,15 @@ def get_cocktails_you_can_make(inventory):
     return available_cocktails
 
 def count_additional_cocktails(inventory, ingredient_name):
-    return sum(1 for cocktail in cocktail_data if len([ingredient['name'] for ingredient in cocktail['ingredients'] if ingredient['name'] not in inventory]) == 1 and any(ingredient['name'] == ingredient_name for ingredient in cocktail['ingredients']))
+    """Count how many cocktails can be made by adding just this one ingredient."""
+    count = 0
+    for cocktail in cocktail_data:
+        # Get ingredients not in inventory
+        missing_ingredients = [ing['name'] for ing in cocktail['ingredients'] if ing['name'] not in inventory]
+        # Check if exactly one ingredient is missing and it's the one we're checking
+        if len(missing_ingredients) == 1 and missing_ingredients[0] == ingredient_name:
+            count += 1
+    return count
 
 def initialize_inventory():
     if "inventory" not in session:
@@ -147,8 +155,31 @@ def all_cocktails():
 def flavor_profile(flavor):
     filtered_cocktails = [cocktail for cocktail in cocktail_data if flavor in cocktail['flavor_profile']]
     inventory = set(session.get('inventory', []))
+    
+    # Add missing ingredients to each cocktail
+    for cocktail in filtered_cocktails:
+        cocktail['missing_ingredients'] = [
+            ingredient['name'] for ingredient in cocktail['ingredients']
+            if ingredient['name'] not in inventory
+        ]
+    
     cocktails_you_can_make = get_cocktails_you_can_make(inventory)
-    return render_template("all_cocktails.html", sorted_cocktails=filtered_cocktails, cocktails_you_can_make=cocktails_you_can_make, inventory=inventory, sorted_flavor_profiles=sorted_flavor_profiles)
+    
+    # Calculate additional cocktails counts for consistency with other routes
+    additional_cocktails_counts = {
+        ingredient: count_additional_cocktails(inventory, ingredient)
+        for ingredient in sorted_ingredients
+    }
+    
+    return render_template(
+        "all_cocktails.html",
+        sorted_cocktails=filtered_cocktails,
+        cocktails_you_can_make=cocktails_you_can_make,
+        inventory=inventory,
+        sorted_flavor_profiles=sorted_flavor_profiles,
+        sorted_ingredients=sorted_ingredients,
+        additional_cocktails_counts=additional_cocktails_counts
+    )
 
 @app.route("/ingredient_profile/<ingredient_name>")
 def ingredient_profile(ingredient_name):
@@ -243,4 +274,6 @@ def add_starter_kit():
     return redirect(url_for('index'))
 
 if __name__ == "__main__":
-    app.run(debug=True)  # Replace with app.run(debug=True) if you want to run in debug mode
+    # Only enable debug mode in development, not in production
+    debug_mode = os.environ.get('FLASK_ENV') == 'development'
+    app.run(debug=debug_mode)
